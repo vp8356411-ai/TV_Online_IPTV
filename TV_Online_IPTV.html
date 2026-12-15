@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101522">
+<title>TV Online</title>
+<style>
+:root{color-scheme:dark;--bg:#101522;--panel:#192235;--panel2:#202c42;--text:#f4f7fb;--muted:#aab6c8;--accent:#40c7b4;--line:#2b3850}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px Arial,sans-serif}
+header{padding:16px 18px;background:#151e2e;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font-size:22px;font-weight:800;letter-spacing:.2px}.brand span{color:var(--accent)}
+main{max-width:1200px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(260px,.85fr);gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;min-width:0}
+h2{font-size:17px;margin:0 0 12px}.muted{color:var(--muted);font-size:13px;line-height:1.45}
+.player{background:#05080e;border-radius:12px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center}
+video{width:100%;height:100%;background:#000;object-fit:contain}.placeholder{text-align:center;color:#b8c4d5;padding:18px}
+.now{padding:12px 2px 2px}.now strong{font-size:18px}.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+input,button{font:inherit;border-radius:10px;border:1px solid var(--line);padding:11px 12px;background:var(--panel2);color:var(--text)}
+input{min-width:0;width:100%}button{cursor:pointer}button:focus,input:focus,.channel:focus{outline:2px solid var(--accent);outline-offset:2px}
+.primary{background:var(--accent);color:#06201c;border-color:var(--accent);font-weight:700}
+.row{display:flex;gap:8px;margin:8px 0}.row>*{flex:1}
+.search{margin-bottom:10px}.filters{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}.catalog-panel[hidden],.playlist-tools[hidden]{display:none}.catalog-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;background:#26364d;border-color:#3a526f;font-weight:700}.catalog-toggle .chev{font-size:18px;color:var(--accent)}.playlist-toggle{margin-top:12px}.playlist-tools{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.channel .group{display:none}
+.filters button{font-size:13px;padding:8px 10px}.filters button.active{border-color:var(--accent);color:var(--accent)}
+.list{max-height:58vh;overflow:auto;display:grid;gap:7px}
+.channel{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:10px;background:#202b40;border:1px solid transparent}
+.channel.selected{border-color:var(--accent);background:#263b4c}.logo{width:38px;height:38px;flex:0 0 38px;border-radius:9px;background:#34435c;display:grid;place-items:center;font-weight:700;color:#dce7f5;overflow:hidden}
+.logo img{width:100%;height:100%;object-fit:contain}.chname{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.group{font-size:12px;color:var(--muted);margin-top:3px}
+.small{font-size:12px;color:var(--muted)}.empty{padding:20px;text-align:center;color:var(--muted)}
+#status{margin-top:8px;min-height:18px}.danger{color:#ffb2b2}
+footer{text-align:center;padding:12px;color:#8492a8;font-size:12px}
+@media(max-width:760px){main{grid-template-columns:1fr;padding:10px}.list{max-height:42vh}header{padding:13px 14px}.brand{font-size:20px}}
+</style>
+</head>
+<body>
+<header><div class="brand">TV <span>ONLINE</span></div></header>
+<main>
+<section class="panel">
+<h2>Просмотр</h2>
+<div class="player">
+  <div class="placeholder" id="placeholder">Выберите канал</div>
+  <video id="video" controls playsinline webkit-playsinline style="display:none"></video>
+</div>
+<div class="now"><strong id="currentName">Канал не выбран</strong></div>
+<div class="tools">
+<button id="stopBtn">Остановить</button><button id="fullBtn">На весь экран</button>
+</div>
+<button id="playlistToggle" class="playlist-toggle">＋ Добавить свой M3U</button>
+<div id="playlistTools" class="playlist-tools" hidden>
+<div class="row"><input id="playlistUrl" type="url" placeholder="Ссылка на M3U"></div>
+<div class="row"><button class="primary" id="loadUrl">Загрузить</button><button id="fileBtn">Выбрать файл</button><input id="fileInput" type="file" accept=".m3u,.m3u8,text/plain" hidden></div>
+</div>
+<div id="status" class="muted" role="status"></div>
+</section>
+<aside class="panel">
+<h2>Каналы <span id="count" class="small"></span></h2>
+<button id="catalogToggle" class="catalog-toggle" aria-expanded="false"><span>Каталог</span><span class="chev" id="catalogChevron">＋</span></button>
+<div id="catalogPanel" class="catalog-panel" hidden>
+  <div class="filters" id="filters"></div>
+</div>
+<input class="search" id="search" type="search" placeholder="Поиск канала…">
+<div class="list" id="channels"><div class="empty">Нет каналов</div></div>
+</aside>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<script>
+const BUILTIN_M3U = "#EXTM3U ext_archive=\"&utcstart={start_time}&utcend={end_time}\" archive_day=\"3\"\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/1.png\",Первый канал \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_1TVSD/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/rossia1.png\",Россия 1 \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_RUSSIA1/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://dvb.by/sources/logos/2702s.png\" tvg-id=\"rossia-24\",Россия 24\n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_RUSSIA24/variant.m3u8?version=3#parser\n#EXTINF:-1 tvg-logo=\"http://images.vfl.ru/ii/1617773484/c1d1fcc8/33978059.jpg\" group-title=\"Спорт\",Матч! ТВ \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_MATCHTV/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/ntv.png\" tvg-name=\"1395.216\",НТВ \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_NTV/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/tv_centr.png\" tvg-id=\"tvcentr\",ТВ Центр \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_TVC/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/5.png\" tvg-id=\"5kanal-ru\",5 канал \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_5TV/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/zvezda.png\" tvg-id=\"zvezda\",Звезда \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_ZVEZDA/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/otr.png\" tvg-id=\"otr\",ОТР \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_OTR/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://images.vfl.ru/ii/1612467996/743ac094/33219283.png\", Суббота! \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_SUPER/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/ren.png\" tvg-id=\"rentv\",РЕН ТВ \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_RENTV/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/tnt.png\" tvg-id=\"tnt\",ТНТ \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_TNT/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/sts.png\" tvg-id=\"sts\",СТС \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_STS/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/sts.png\" tvg-id=\"sts-love\",СТС Love \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_STSLOVE/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/5nitca.png\" tvg-id=\"piatnica\",Пятница! \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_PYATNIZZA/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/tnt.png\" tvg-id=\"tnt4\",ТНТ4 \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_TNT4/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/tv3.png\" tvg-id=\"tv3-ru\",ТВ 3 \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_TV3/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Детские\" tvg-logo=\"http://images.vfl.ru/ii/1646029259/c14fb4fd/38248170.png\" tvg-id=\"2x2\",2х2 \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_2X2/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/domashnii.png\" tvg-id=\"domashny\",Домашний \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_DOMASHNIY/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://fe-mos.svc.iptv.rt.ru/images/broadcastChannel1540215747749.png\",Ю \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_U/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/kultura.png\" tvg-id=\"kultura\",Россия К \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_RUSSIAK/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Детские\" tvg-logo=\"http://bezbe.my1.ru/logo/karusel.png\" tvg-id=\"karusel\",Карусель \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_KARUSEL/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Детские\" tvg-logo=\"http://bezbe.my1.ru/logo/disney.png\" tvg-id=\"disney\",Солнце \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_DISNEY/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/mir.png\" ,Мир \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_MIR/variant.m3u8\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/mir.png\" ,Мир HD\n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\n#EXTINF:-1 group-title=\"КИНО И СЕРИАЛЫ\",Русский роман\nhttp://dmitry-tv.ddns.net/hls/CH_RUSSKIY_ROMAN.m3u8\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://fe-ct.svc.iptv.rt.ru/images/broadcastChannel1455621667022.png\" tvg-id=\"pervy-yaroslavsky\",Первый Ярославский \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://rt-ct-yarl-htlive.cdn.ngenix.net/hls/CH_R01_OTT_CT_YARL_NTM/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://fe-ct.svc.iptv.rt.ru/images/broadcastChannel1554195912035.png\" ,Городской телеканал \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://rt-ct-yarl-htlive.cdn.ngenix.net/hls/CH_R02_OTT_CT_YARL_GTREG/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://dvb.by/sources/logos/1041s.png\" tvg-id=\"che\",Че! \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_PERETZ/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Общие\" tvg-logo=\"http://bezbe.my1.ru/logo/sts.png\" tvg-id=\"sts-mir\",Прима\n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://rt-sib-krsk-htlive.cdn.ngenix.net/hls/CH_R11_OTT_SIB_KRSK_STS/variant.m3u8?version=3#parser\n#EXTINF:-1 group-title=\"Музыка\" tvg-logo=\"http://bezbe.my1.ru/logo/mtv.png\"  tvg-id=\"muztv\",Муз ТВ \n#EXTVLCOPT:http-user-agent=WINK/1.28.2 (AndroidTV/11) HlsWinkPlayer\nhttp://zabava-htlive.cdn.ngenix.net/hls/CH_MUZTV/variant.m3u8?version=3#parser \n#EXTINF:-1 tvg-logo=\"http://images.vfl.ru/ii/1645975240/58576c63/38241751.png\" group-title=\"Позн-ные\" ,ТРО\nhttp://live2.mediacdn.ru/sr1/tro/playlist_1.5M.m3u8\n#EXTINF:-1 group-title=\"Позн-ные\" tvg-logo=\"https://dvb.by/sources/logos/1460s.png\",Эхо ТВ 24\nhttp://stream.novouralsk-news.ru/echotv24/live.m3u8\n#EXTINF:-1 group-title=\"Позн-ные\" tvg-logo=\"https://dvb.by/sources/logos/1531s.png\",Теледом ТВ HD\nhttps://iam-profi.ru/hls-live/livepkgr/_definst_/liveevent/td720.m3u8\n#EXTINF:-1 tvg-logo=\"http://images.vfl.ru/ii/1645975634/cae24d09/38241866.jpg\" group-title=\"CatCast\",Кулинар ТВ\nhttps://api.alpaca.t62a.com/hls/9110/stream0.m3u8\n#EXTINF:-1 group-title=\"Каналы от Dmitry-tv\",D-TV6\nhttp://dmitry-tv.ddns.net:8666/his/CH_D-TV6\n#EXTINF:-1 group-title=\"Каналы от Dmitry-tv\",Dmitry-tv HD\nhttp://dmitry-tv.ddns.net:8000/his/CH_DMITRY-TVHD\n#EXTINF:-1 group-title=\"РЕГИОНАЛЬНЫЕ\",Краснодар (Краснодар)\nhttp://dmitry-tv.ddns.net/hls/region/CH_KRASNODAR_KRDAR.m3u8\n#EXTINF:-1 group-title=\"КИНО И СЕРИАЛЫ\",Дом кино\nhttp://dmitry-tv.ddns.net/hls/CH_DOMKINO.m3u8\n#EXTINF:-1 group-title=\"КИНО И СЕРИАЛЫ\",Дом кино ПРЕМИУМ HD\nhttp://dmitry-tv.ddns.net/hls/CH_DOMKINOPREMIUMHD.m3u8\n#EXTINF:-1 group-title=\"КИНО И СЕРИАЛЫ\",CINEMA\nhttp://dmitry-tv.ddns.net/hls/CH_CINEMA.m3u8\n#EXTINF:-1 group-title=\"КИНО И СЕРИАЛЫ\",KINO 24\nhttp://dmitry-tv.ddns.net/hls/CH_KINO24.m3u8\n#EXTINF:-1 group-title=\"КИНО И СЕРИАЛЫ\",КИНО ТВ\nhttp://dmitry-tv.ddns.net/hls/CH_KINOTV.m3u8\n#EXTINF:-1 group-title=\"КИНО И СЕРИАЛЫ\",AMEDIA I\nhttp://dmitry-tv.ddns.net/hls/CH_AMEDIAI.m3u8\n#EXTINF:-1 group-title=\"КИНО И СЕРИАЛЫ\",AMEDIA PREMIUM HD\nhttp://dmitry-tv.ddns.net/hls/CH_AMEDIAPREMIUMHD.m3u8\n#EXTINF:-1 group-title=\"КИНО И СЕРИАЛЫ\",ЕВРОКИНО\nhttp://dmitry-tv.ddns.net/hls/CH_EVROKINO.m3u8\n#EXTINF:-1 group-title=\"КИНО И СЕРИАЛЫ\",КИНОПОКАЗ\nhttp://dmitry-tv.ddns.net/hls/CH_KINOPOKAZ.m3u8\n#EXTINF:-1 group-title=\"КИНО И СЕРИАЛЫ\",HollywooD\nhttp://dmitry-tv.ddns.net/hls/CH_HOLLYWOOD.m3u8\n#EXTINF:-1 group-title=\"КИНО И СЕРИАЛЫ\",ВРЕМЯ\nhttp://dmitry-tv.ddns.net/hls/CH_VREMYA.m3u8\n#EXTINF:-1 group-title=\"Кино и сериалы 📽\" tvg-logo=\"https://i.ibb.co/DbxYtwN/image-59.png\",312 Кино\nhttp://176.126.166.43:1935/live/312kino/playlist.m3u8\n#EXTINF:-1 group-title=\"Кино и сериалы 📽\" tvg-logo=\"https://i.ibb.co/tM8TrxW/image-60.png\",312 Сериал\nhttp://176.126.166.43:1935/live/312musik/chunklist_w1516016500.m3u8\n#EXTINF:-1 group-title=\"Каналы с VPN\",Смотрим Кино и сериалы\nhttps://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-01.smil/tracks-v5a1/mono.m3u8\n#EXTINF:-1 group-title=\"KINO+\",Кино 1 International\nhttp://kino-1.catcast.tv/content/38617/index.m3u8\n#EXTINF:-1 group-title=\"KINO+\",Беларусь 3 HD\nhttps://edge50.dc.beltelecom.by/ngtrk/smil:belarus3.smil/chunklist_b5160000_sleng.m3u8\n#EXTINF:-1 group-title=\"ПОЗНАВАТЕЛЬНЫЕ\",Рыбалка\nhttp://iptv.prosto.tv:7000/ch344/video.m3u8\n#EXTINF:-1 group-title=\"ПОЗНАВАТЕЛЬНЫЕ\",ЗАГОРОДНЯЯ ЖИЗНЬ\nhttp://185.57.68.33/40/mpegts\n#EXTINF:-1 group-title=\"TEST (VPN)\",TVMChannel\nhttp://cdn-01.bonus-tv.ru:80/tvm_edge/tracks-v1a1/index.m3u8\n#EXTINF:-1 group-title=\"TEST (VPN)\",Крик-ТВ\nhttp://cdn-01.bonus-tv.ru:80/kriktv_edge/index.m3u8\n#EXTINF:-1 group-title=\"TEST (VPN)\",Просвещение\nhttp://cdn-01.bonus-tv.ru:80/prosveschenie_edge/index.m3u8\n#EXTINF:-1 group-title=\"TEST (VPN)\",Patriot\nhttp://185.46.48.18:80/asvtv/index.m3u8\n#EXTINF:0  tvg-logo=\"https://i.ibb.co/TgWMBky/image-9.png\" group-title=\"Кино и сериалы 📽\" ,Красная линия\nhttp://s55766.cdn.ngenix.net/s55766-media-origin/rline_high/tracks-v1a1/mono.m3u8\n#EXTINF:-1 group-title=\"TEST (VPN)\",Осетия Иристон\nhttp://185.46.48.18:80/iriston/tracks-v1a1/mono.m3u8\n#EXTINF:-1 group-title=\"TEST (VPN)\" tvg-logo=\"http://epg.it999.ru/img2/5441.png\",ТВОЕ ТВ HD\nhttp://tvoetv.space:8080/tvoetv/index.m3u8\n#EXTINF:-1 group-title=\"TEST (VPN)\" tvg-logo=\"https://i.postimg.cc/m2FWVxW3/Background-Eraser-20230805-095630572.png\",ТВОЕ ТВ HD - ЮМОР\nhttp://tvoetv.space:8080/tvoetv_humor/index.m3u8\n#EXTINF:-1 group-title=\"TEST (VPN)\" tvg-id=\"aist\",Аист ТВ\nhttp://tv.streams.baikal-telecom.net/Aist/index.m3u8\n#EXTINF:-1 group-title=\"TEST (VPN)\" tvg-logo=\"https://logotype.download/tv/12186.png\",ТРК 555 HD\nhttp://195.26.83.96:7029/play/a001\n#EXTINF:-1 group-title=\"TEST (VPN)\" tvg-logo=\"http://yaltanet.ru/wp-content/uploads/2022/03/logo.png\",Ялта ТВ\nhttp://195.26.83.96:7029/play/a006\n#EXTINF:-1 group-title=\"TEST (VPN)\",Вместе-РФ\nhttp://cdn-01.bonus-tv.ru:80/vmesterf/tracks-v1a1/mono.m3u8\n#EXTINF:-1 group-title=\"TEST ⓵\" ,Russian Extreme HD\nhttp://195.26.83.96:7029/play/a008\n#EXTINF:-1 group-title=\"TEST (VPN)\" tvg-logo=\"https://assets.iptv2022.com/static/channel/10539/logo_256_1655389509.png\",4 канал\nhttp://tele2dvrnat01-02.cdnvideo.ru:80/stream/NAT_EKB1/hls/1024x576@2024/playlist.m3u8\n#EXTINF:-1 group-title=\"TEST (VPN)\" tvg-logo=\"https://assets.iptv2022.com/static/channel/10630/logo_128_1652790001.png\",Новый век (Тамбов)\nhttp://tele2dvrnat01-02.cdnvideo.ru/stream/NAT_Tambov/hls/1280x720@2500/playlist.m3u8\n#EXTINF:-1 group-title=\"TEST (VPN)\" tvg-logo=\"https://assets.iptv2022.com/static/channel/10459/logo_128_1652790001.png\",Прима\nhttp://tele2dvrnat01-02.cdnvideo.ru:80/stream/NAT_Prima/hls/1920x1080@4504/playlist.m3u8\n#EXTINF:-1 group-title=\"TEST (VPN)\" tvg-logo=\"https://i.postimg.cc/HsvGnLG9/1.jpg\",Dancehits 80\nhttp://dancehits80.denvs.ru:8080/index.m3u8\n#EXTINF:-1 group-title=\"TEST (VPN)\",MCM HD\nhttp://tv.streams.baikal-telecom.net/MCM/index.m3u8\n#EXTINF:-1 tvg-logo=\"https://dvb.by/sources/logos/1179s.png\"group-title=\"Музыка\",Радио Шансон\nhttps://chanson-video.hostingradio.ru/hls/chansonabr/live_midq/index.m3u8\n#EXTINF:0 tvg-logo=\"https://dvb.by/sources/logos/2620s.png\"group-title=\"Музыка\", ТНТ Music\nhttp://uiptv.do.am/1ufc/603282189/playlist.m3u8\n#EXTINF:-1 group-title=\"Музыка\" tvg-logo=\"http://hdradio.xperi.com/wp-content/themes/hdradio/android-chrome-256x256.png\",Радио Страна HD\nhttp://live.stranafm.cdnvideo.ru/stranafm/stranafm_hd.sdp/playlist.m3u8\n#EXTINF:-1 group-title=\"Музыка\" tvg-logo=\"http://dvb.by/sources/logos/1561s.png\",1mus.com\nhttp://rtmp.one.by:1200\n#EXTINF:-1 group-title=\"Музыка\" tvg-logo=\"http://dvb.by/sources/logos/1561s.png\",1mus.com HD\nhttp://rtmp.one.by:1300\n#EXTINF:-1 group-title=\"Музыка\" tvg-logo=\"http://dvb.by/sources/logos/1561s.png\",1mus.com\nhttp://rtmp.one.by:2200\n#EXTINF:-1 group-title=\"Музыка\" tvg-logo=\"http://dvb.by/sources/logos/1561s.png\",1mus.com HD\nhttp://rtmp.one.by:2300\n#EXTINF:-1 group-title=\"Музыка\" tvg-logo=\"https://dvb.by/sources/logos/2586s.png\",Ocko Expres\nhttp://ocko-live.ssl.cdn.cra.cz/channels/ocko_expres/playlist/cze/live_hq.m3u8\n#EXTINF:-1 group-title=\"Музыка\" tvg-logo=\"https://dvb.by/sources/logos/3729s.png\",V2Beat HD\nhttps://abr.de1se01.v2beat.live/playlist.m3u8\n#EXTINF:-1 tvg-logo=\"https://dvb.by/sources/logos/1235s.png\"group-title=\"Музыка\",Retro Music\nhttp://stream.mediawork.cz/retrotv/retrotvHQ1/playlist.m3u8\n#EXTINF:-1 group-title=\"МУЗЫКАЛЬНЫЕ\",OneBY\nhttp://dmi3y-tv.ru/hls/CH_1MUZ.m3u8\n#EXTINF:-1 group-title=\"МУЗЫКАЛЬНЫЕ\",OneBY HD\nhttp://rtmp.one.by:1300\n#EXTINF:-1 group-title=\"МУЗЫКАЛЬНЫЕ\",OneBY [RUS]\nhttp://rtmp.one.by:2200\n#EXTINF:-1 group-title=\"МУЗЫКАЛЬНЫЕ\",OneBY HD [RUS]\nhttp://rtmp.one.by:2300";
+(function(){
+ const $=id=>document.getElementById(id);
+ const video=$('video'); let channels=[], active=-1, filter='all', hls=null;
+ let favorites={}; try{favorites=JSON.parse(localStorage.getItem('tvonline_favs')||'{}')||{}}catch(e){}
+ const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function status(msg,bad){$('status').textContent=msg;$('status').className=bad?'muted danger':'muted'}
+ function parseM3U(text){
+   const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/); const out=[]; let info='';
+   for(let raw of lines){let line=raw.trim();if(!line)continue;
+     if(line.startsWith('#EXTINF')){info=line;continue}
+     if(line[0]==='#')continue;
+     if(!/^https?:\/\//i.test(line) && !line.startsWith('rtmp://') && !line.startsWith('rtsp://'))continue;
+     let name=(info.split(',').slice(1).join(',').trim())||'Канал '+(out.length+1);
+     let get=(key)=>{let m=info.match(new RegExp(key+'="([^"]*)"','i'));return m?m[1]:''};
+     let group=get('group-title')||((info.match(/#EXTGRP:(.*)/)||[])[1]||'Без категории');
+     out.push({name,url:line,group,logo:get('tvg-logo'),id:get('tvg-id')});info='';
+   }return out;
+ }
+ function setChannels(list){
+   channels=list;active=-1;stop();buildFilters();render();
+   status(list.length?'Загружено каналов: '+list.length:'В плейлисте не найдены поддерживаемые ссылки.',!list.length);
+ }
+ function render(){
+   const q=$('search').value.trim().toLowerCase();
+   const shown=channels.map((c,i)=>({...c,index:i})).filter(c=>(filter==='all'||(filter==='fav'?!!favorites[c.url]:c.group===filter))&&(!q||c.name.toLowerCase().includes(q)||c.group.toLowerCase().includes(q)));
+   $('count').textContent='('+channels.length+')';$('channels').innerHTML='';
+   if(!shown.length){$('channels').innerHTML='<div class="empty">Ничего не найдено</div>';return}
+   shown.forEach(c=>{
+     const b=document.createElement('button');b.className='channel'+(active===c.index?' selected':'');b.type='button';
+     const logo=c.logo?'<img src="'+esc(c.logo)+'" alt="" onerror="this.remove()">':esc(c.name.slice(0,1).toUpperCase());
+     b.innerHTML='<span class="logo">'+logo+'</span><span style="min-width:0;flex:1"><span class="chname">'+esc(c.name)+'</span><span class="group">'+esc(c.group)+'</span></span><span aria-label="Избранное">'+(favorites[c.url]?'★':'☆')+'</span>';
+     b.addEventListener('click',()=>play(c.index));b.addEventListener('contextmenu',e=>{e.preventDefault();toggleFav(c.url);});
+     $('channels').appendChild(b);
+   });
+ }
+ function stop(){if(hls){hls.destroy();hls=null}video.pause();video.removeAttribute('src');video.load();video.style.display='none';$('placeholder').style.display='block'}
+ function play(i){
+   const c=channels[i];if(!c)return;active=i;stop();$('currentName').textContent=c.name;
+   $('placeholder').style.display='none';video.style.display='block';
+   const url=c.url;
+   if(/\.m3u8($|[?#])/i.test(url)&&window.Hls&&Hls.isSupported()){
+     hls=new Hls({enableWorker:false});hls.loadSource(url);hls.attachMedia(video);
+     hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)status('Не удалось открыть поток. Проверьте ссылку или ограничения провайдера.',true)});
+   }else{video.src=url}
+   video.play().catch(()=>status('Нажмите ▶ в плеере для начала воспроизведения. Если поток не поддерживается, попробуйте другой канал.',false));
+   render();
+ }
+ function toggleFav(url){favorites[url]=!favorites[url];if(!favorites[url])delete favorites[url];try{localStorage.setItem('tvonline_favs',JSON.stringify(favorites))}catch(e){}render()}
+ $('fileBtn').onclick=()=>$('fileInput').click();
+ $('catalogToggle').onclick=()=>{const panel=$('catalogPanel');const opening=panel.hidden;panel.hidden=!opening;$('catalogToggle').setAttribute('aria-expanded',String(opening));$('catalogChevron').textContent=opening?'−':'＋'};
+ $('playlistToggle').onclick=()=>{const panel=$('playlistTools');panel.hidden=!panel.hidden;$('playlistToggle').textContent=panel.hidden?'＋ Добавить свой M3U':'− Скрыть добавление'};
+ $('fileInput').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{setChannels(parseM3U(await f.text()))}catch(err){status('Не удалось прочитать файл.',true)}};
+ $('loadUrl').onclick=async()=>{const url=$('playlistUrl').value.trim();if(!url){status('Сначала вставьте ссылку на M3U.',true);return}status('Загружаем плейлист…');try{const r=await fetch(url);if(!r.ok)throw Error('HTTP '+r.status);setChannels(parseM3U(await r.text()))}catch(e){status('Не удалось загрузить ссылку. Возможно, сервер запрещает запросы из браузера (CORS). Попробуйте скачать M3U-файл и открыть его кнопкой «Выбрать файл M3U».',true)}};
+ $('search').oninput=render;$('stopBtn').onclick=()=>{stop();active=-1;$('currentName').textContent='Воспроизведение остановлено';render()};
+ $('fullBtn').onclick=()=>{if(video.requestFullscreen)video.requestFullscreen();else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();};
+ function buildFilters(){
+   const box=$('filters'); box.innerHTML='';
+   const values=[['all','Все каналы'],['fav','Избранное ★']];
+   [...new Set(channels.map(c=>c.group||'Без категории'))].sort((a,b)=>a.localeCompare(b,'ru')).forEach(g=>values.push([g,g]));
+   values.forEach(([key,label])=>{const b=document.createElement('button');b.type='button';b.dataset.filter=key;b.textContent=label;if(key===filter)b.classList.add('active');box.appendChild(b)});
+ }
+ $('filters').onclick=e=>{const b=e.target.closest('button[data-filter]');if(!b)return;filter=b.dataset.filter;document.querySelectorAll('#filters button').forEach(x=>x.classList.toggle('active',x===b));render()};
+ // Basic remote/keyboard navigation for Android TV browser/WebView
+ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&document.activeElement.classList.contains('channel'))document.activeElement.click();});
+ // Load the built-in playlist immediately on first launch.
+ setChannels(parseM3U(BUILTIN_M3U));
+})();
+</script>
+</body>
+</html>
